@@ -107,14 +107,24 @@
 		{/if}
 		{#if d?.providers?.stream.length && item.status === 'want'}
 			<div class="mt-2 sm:hidden">
-				<Providers providers={d.providers.stream} mine={services} max={5} />
+				<Providers
+					providers={d.providers.stream}
+					mine={services}
+					max={5}
+					fallback={d.providers.link}
+				/>
 			</div>
 		{/if}
 	</div>
 
 	{#if d?.providers?.stream.length && item.status === 'want'}
 		<div class="hidden w-32 justify-end sm:flex">
-			<Providers providers={d.providers.stream} mine={services} max={4} />
+			<Providers
+				providers={d.providers.stream}
+				mine={services}
+				max={4}
+				fallback={d.providers.link}
+			/>
 		</div>
 	{/if}
 

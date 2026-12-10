@@ -206,11 +206,13 @@ function toProviders(list?: RawProvider[]): Provider[] {
 		.map((p) => ({ id: p.provider_id, name: baseName(p.provider_name), logo: p.logo_path }));
 }
 
-/** The "all options" link is rendered as an <a href>, so only accept plain https URLs. */
+/** Links are rendered as <a href>, so only accept web URLs; plain http is upgraded to https. */
 function safeLink(link: unknown): string | null {
 	if (typeof link !== 'string') return null;
 	try {
-		return new URL(link).protocol === 'https:' ? link : null;
+		const url = new URL(link);
+		if (url.protocol === 'http:') url.protocol = 'https:';
+		return url.protocol === 'https:' ? url.href : null;
 	} catch {
 		return null;
 	}
@@ -225,6 +227,85 @@ function regionProviders(raw?: { results?: Record<string, RawRegionProviders> })
 		rent: toProviders(r.rent),
 		buy: toProviders(r.buy)
 	};
+}
+
+// ---- Direct links to each service (JustWatch) --------------------------------
+// TMDB's availability data comes from JustWatch but only links to TMDB's own watch page.
+// JustWatch's public GraphQL API has each service's page for the title. Its package IDs are
+// TMDB's provider IDs. Best effort: without it the providers simply aren't links.
+
+const JUSTWATCH = 'https://apis.justwatch.com/graphql';
+const JW_QUERY = `query Search($country: Country!, $language: Language!, $filter: TitleFilter) {
+	popularTitles(country: $country, first: 10, filter: $filter) {
+		edges { node {
+			objectType
+			content(country: $country, language: $language) { externalIds { tmdbId } }
+			offers(country: $country, platform: WEB) {
+				standardWebURL
+				package { packageId clearName }
+			}
+		} }
+	}
+}`;
+
+interface JwNode {
+	objectType: string;
+	content?: { externalIds?: { tmdbId?: string | null } | null } | null;
+	offers?: { standardWebURL?: string | null; package?: { packageId: number; clearName: string } }[];
+}
+
+const nameKey = (name: string) => baseName(name).toLowerCase();
+
+async function serviceLinks(type: MediaType, id: number, titles: string[]) {
+	const byId = new Map<number, string>();
+	const byName = new Map<string, string>();
+	for (const title of new Set(titles.filter(Boolean))) {
+		const res = await fetch(JUSTWATCH, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', accept: 'application/json' },
+			body: JSON.stringify({
+				query: JW_QUERY,
+				variables: { country: REGION, language: 'en', filter: { searchQuery: title } }
+			}),
+			signal: AbortSignal.timeout(8000)
+		});
+		if (!res.ok) throw new Error(`JustWatch ${res.status}`);
+		const body = (await res.json()) as {
+			data?: { popularTitles?: { edges?: { node: JwNode }[] } };
+		};
+		const node = body.data?.popularTitles?.edges
+			?.map((e) => e.node)
+			.find(
+				(n) =>
+					n.objectType === (type === 'movie' ? 'MOVIE' : 'SHOW') &&
+					n.content?.externalIds?.tmdbId === String(id)
+			);
+		if (!node) continue;
+		for (const o of node.offers ?? []) {
+			const url = safeLink(o.standardWebURL);
+			if (!url || !o.package) continue;
+			if (!byId.has(o.package.packageId)) byId.set(o.package.packageId, url);
+			if (!byName.has(nameKey(o.package.clearName))) byName.set(nameKey(o.package.clearName), url);
+		}
+		break;
+	}
+	return (p: Provider) => byId.get(p.id) ?? byName.get(nameKey(p.name)) ?? null;
+}
+
+async function addServiceLinks(
+	providers: Providers,
+	type: MediaType,
+	id: number,
+	titles: string[]
+) {
+	const all = [...providers.stream, ...providers.free, ...providers.rent, ...providers.buy];
+	if (!all.length) return;
+	try {
+		const linkFor = await serviceLinks(type, id, titles);
+		for (const p of all) p.url = linkFor(p);
+	} catch (e) {
+		console.warn(`[justwatch] No service links for ${type}/${id}:`, (e as Error).message);
+	}
 }
 
 interface RawDetails {
@@ -266,6 +347,10 @@ export async function fetchDetails(type: MediaType, id: number) {
 		append_to_response: type === 'movie' ? 'watch/providers,release_dates' : 'watch/providers'
 	});
 	const providers = regionProviders(d['watch/providers']);
+	await addServiceLinks(providers, type, id, [
+		(type === 'movie' ? d.title : d.name) ?? '',
+		(type === 'movie' ? d.original_title : d.original_name) ?? ''
+	]);
 	const runtime =
 		type === 'movie'
 			? d.runtime || null
@@ -322,7 +407,14 @@ interface TitleRow {
 }
 
 function cleanProviders(p: Providers): Providers {
-	return { ...p, link: safeLink(p.link) };
+	const clean = (list: Provider[]) => list.map((x) => ({ ...x, url: safeLink(x.url) }));
+	return {
+		link: safeLink(p.link),
+		stream: clean(p.stream),
+		free: clean(p.free),
+		rent: clean(p.rent),
+		buy: clean(p.buy)
+	};
 }
 
 export function titleFromRow(r: TitleRow): Title {

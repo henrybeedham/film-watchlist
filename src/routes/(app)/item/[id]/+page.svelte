@@ -222,22 +222,38 @@
 									{#each list as p (p.id)}
 										{@const src = logo(p.logo)}
 										{@const mine = data.services.includes(p.name)}
-										<li class="flex items-center gap-2 text-sm">
-											<span class="size-9 overflow-hidden rounded-[22%] bg-muted">
-												{#if src}<img
-														{src}
-														alt=""
-														class="size-full object-cover"
-														loading="lazy"
-													/>{/if}
-											</span>
-											<span class={mine ? 'font-medium' : ''}>
-												{p.name}{#if mine}<span
-														class="block text-xs font-normal text-muted-foreground"
+										{@const href = p.url ?? d.providers?.link}
+										<li>
+											<svelte:element
+												this={href ? 'a' : 'span'}
+												{href}
+												target={href ? '_blank' : undefined}
+												rel={href ? 'noopener noreferrer' : undefined}
+												title={p.url ? `Watch on ${p.name}` : undefined}
+												class="group flex items-center gap-2 text-sm"
+											>
+												<span class="size-9 overflow-hidden rounded-[22%] bg-muted">
+													{#if src}<img
+															{src}
+															alt=""
+															class="size-full object-cover"
+															loading="lazy"
+														/>{/if}
+												</span>
+												<span class={mine ? 'font-medium' : ''}>
+													<span
+														class={href
+															? 'underline-offset-4 group-hover:underline group-hover:decoration-1'
+															: ''}
 													>
-														You have this
-													</span>{/if}
-											</span>
+														{p.name}
+													</span>{#if mine}<span
+															class="block text-xs font-normal text-muted-foreground"
+														>
+															You have this
+														</span>{/if}
+												</span>
+											</svelte:element>
 										</li>
 									{/each}
 								</ul>

@@ -7,6 +7,8 @@ export interface Provider {
 	id: number;
 	name: string;
 	logo: string | null;
+	/** The title's page on this service, from JustWatch, when known. */
+	url?: string | null;
 }
 
 export interface Providers {

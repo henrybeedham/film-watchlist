@@ -180,7 +180,13 @@
 				{#if d?.providers?.stream.length}
 					<div class="mt-5 flex items-center gap-3">
 						<span class="text-sm text-muted-foreground">Streaming on</span>
-						<Providers providers={d.providers.stream} mine={data.services} max={6} size="md" />
+						<Providers
+							providers={d.providers.stream}
+							mine={data.services}
+							max={6}
+							size="md"
+							fallback={d.providers.link}
+						/>
 					</div>
 				{/if}
 				<div class="mt-6 flex flex-wrap gap-2">

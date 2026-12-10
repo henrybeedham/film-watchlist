@@ -152,7 +152,7 @@ function lite(item: Item): Item {
 			...d,
 			overview: null,
 			backdropPath: null,
-			providers: p ? { link: null, stream: p.stream, free: [], rent: [], buy: [] } : null
+			providers: p ? { link: p.link, stream: p.stream, free: [], rent: [], buy: [] } : null
 		}
 	};
 }

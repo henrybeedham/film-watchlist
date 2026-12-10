@@ -206,6 +206,10 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
 		added_at TEXT NOT NULL,
 		PRIMARY KEY (user_id, permission)
 	);
+	`,
+	// 8: streaming info now carries a direct link to each service; refresh it on the next sweep
+	`
+	UPDATE titles SET providers_at = NULL;
 	`
 	// add new migrations here
 ];
