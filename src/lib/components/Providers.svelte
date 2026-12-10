@@ -6,16 +6,8 @@
 		providers,
 		mine = [],
 		max = 4,
-		size = 'sm',
-		fallback = null
-	}: {
-		providers: Provider[];
-		mine?: string[];
-		max?: number;
-		size?: 'sm' | 'md';
-		/** Where a logo goes when there's no direct link for that service (TMDB's watch page). */
-		fallback?: string | null;
-	} = $props();
+		size = 'sm'
+	}: { providers: Provider[]; mine?: string[]; max?: number; size?: 'sm' | 'md' } = $props();
 
 	// Services the person has come first.
 	const sorted = $derived(
@@ -29,13 +21,13 @@
 	<span class="inline-flex items-center gap-1">
 		{#each shown as p (p.id)}
 			{@const src = logo(p.logo)}
-			{@const href = p.url ?? fallback}
+			{@const href = p.url}
 			<svelte:element
 				this={href ? 'a' : 'span'}
 				{href}
 				target={href ? '_blank' : undefined}
 				rel={href ? 'noopener noreferrer' : undefined}
-				title={(href && p.url ? `Watch on ${p.name}` : p.name) +
+				title={(href ? `Watch on ${p.name}` : p.name) +
 					(mine.includes(p.name) ? ' (you have this)' : '')}
 				class="relative {dim} shrink-0 overflow-hidden rounded-[22%] transition-[opacity,filter] duration-150 motion-reduce:transition-none {mine.length &&
 				!mine.includes(p.name)

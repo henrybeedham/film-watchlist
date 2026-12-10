@@ -231,8 +231,9 @@ function regionProviders(raw?: { results?: Record<string, RawRegionProviders> })
 
 // ---- Direct links to each service (JustWatch) --------------------------------
 // TMDB's availability data comes from JustWatch but only links to TMDB's own watch page.
-// JustWatch's public GraphQL API has each service's page for the title. Its package IDs are
-// TMDB's provider IDs. Best effort: without it the providers simply aren't links.
+// JustWatch's public GraphQL API has each service's own page for the title (netflix.com/title/…,
+// bbc.co.uk/iplayer/…), which is what we link to. Its package IDs are TMDB's provider IDs.
+// Best effort: a service with no direct link is shown but isn't a link.
 
 const JUSTWATCH = 'https://apis.justwatch.com/graphql';
 const JW_QUERY = `query Search($country: Country!, $language: Language!, $filter: TitleFilter) {
