@@ -222,14 +222,14 @@
 									{#each list as p (p.id)}
 										{@const src = logo(p.logo)}
 										{@const mine = data.services.includes(p.name)}
-										{@const href = p.url}
+										{@const href = p.url ?? d.providers?.link}
 										<li>
 											<svelte:element
 												this={href ? 'a' : 'span'}
 												{href}
 												target={href ? '_blank' : undefined}
 												rel={href ? 'noopener noreferrer' : undefined}
-												title={href ? `Watch on ${p.name}` : undefined}
+												title={p.url ? `Watch on ${p.name}` : undefined}
 												class="group flex items-center gap-2 text-sm"
 											>
 												<span class="size-9 overflow-hidden rounded-[22%] bg-muted">
