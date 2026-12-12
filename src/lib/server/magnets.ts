@@ -28,9 +28,6 @@ const CLI = (() => {
 export const MAGNETS_ENABLED =
 	CLI !== null && !['0', 'off', 'false', 'no'].includes((process.env.MAGNET_SEARCH ?? '').trim());
 
-/** Where “Add to vault” goes, up to and including `?magnet=`; null hides the button. */
-export const MAGNET_ADD_URL = (process.env.MAGNET_ADD_URL ?? '').trim() || null;
-
 const TTL = 30 * 60_000;
 const MAX_RESULTS = 8;
 const cache = new Map<string, { at: number; results: Promise<MagnetResult[]> }>();

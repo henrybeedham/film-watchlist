@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import Copy from '@lucide/svelte/icons/copy';
-	import Vault from '@lucide/svelte/icons/vault';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { fileSize } from '#lib/format.js';
 	import type { MagnetResult } from '#lib/types.js';
@@ -11,7 +10,7 @@
 
 	type State =
 		| { state: 'loading' }
-		| { state: 'done'; query: string; results: MagnetResult[]; addUrl: string | null }
+		| { state: 'done'; query: string; results: MagnetResult[] }
 		| { state: 'error'; message: string };
 	let result = $state<State | null>(null);
 
@@ -28,17 +27,11 @@
 				const body = (await res.json().catch(() => null)) as {
 					query?: string;
 					results?: MagnetResult[];
-					addUrl?: string | null;
 					message?: string;
 				} | null;
 				next =
 					res.ok && body?.results
-						? {
-								state: 'done',
-								query: body.query ?? '',
-								results: body.results,
-								addUrl: body.addUrl ?? null
-							}
+						? { state: 'done', query: body.query ?? '', results: body.results }
 						: { state: 'error', message: body?.message ?? 'The search didn’t work. Try again.' };
 			} catch {
 				next = { state: 'error', message: 'Couldn’t reach the app. Try again.' };
@@ -84,18 +77,6 @@
 									.join(' · ')}
 							</span>
 						</a>
-						{#if result.addUrl}
-							<Button
-								variant="outline"
-								size="sm"
-								href={result.addUrl + encodeURIComponent(r.magnet)}
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								<Vault class="size-4" strokeWidth={1.5} />
-								Add to vault
-							</Button>
-						{/if}
 						<Button
 							variant="ghost"
 							size="icon"
