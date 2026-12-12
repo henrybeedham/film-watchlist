@@ -4,7 +4,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { logo } from '#lib/format.js';
+	import Copy from '@lucide/svelte/icons/copy';
+	import { logo, shortDate } from '#lib/format.js';
 	import { MODES, THEMES } from '#lib/themes.js';
 	import type { PageProps } from './$types';
 
@@ -41,6 +42,23 @@
 			checked: data.themeChoice === t.id
 		}))
 	]);
+
+	/** The token just made: shown once, then gone for good. */
+	let freshToken = $state<string | null>(null);
+	const claudeCode = $derived(
+		freshToken
+			? `claude mcp add --transport http --scope user watchlist ${data.mcp.endpoint} --header "Authorization: Bearer ${freshToken}"`
+			: `claude mcp add --transport http --scope user watchlist ${data.mcp.endpoint}`
+	);
+
+	async function copy(value: string, what: string) {
+		try {
+			await navigator.clipboard.writeText(value);
+			toast.success(`${what} copied.`);
+		} catch {
+			toast.error(`Couldn’t copy the ${what.toLowerCase()}. Select it and copy it by hand.`);
+		}
+	}
 
 	const quiet =
 		() =>
@@ -225,6 +243,137 @@
 		Bring over your watchlist, the films you’ve seen, and your diary with its ratings and reviews.
 	</p>
 	<Button href="/import" variant="outline">Import from Letterboxd</Button>
+</section>
+
+<section class="mb-12 max-w-2xl">
+	<h2 class="label mb-1">Connect an AI assistant</h2>
+	<p class="mb-4 text-sm text-muted-foreground">
+		Claude, ChatGPT and other apps that speak MCP can look through your lists, add titles, edit
+		them, tick them off and pick something for tonight, as you. They can’t delete anything or invite
+		anyone.
+	</p>
+
+	<div class="flex gap-2">
+		<Label for="mcp-endpoint" class="sr-only">Server address</Label>
+		<Input id="mcp-endpoint" value={data.mcp.endpoint} readonly class="min-w-0 flex-1 font-mono" />
+		<Button variant="outline" onclick={() => copy(data.mcp.endpoint, 'Address')}>
+			<Copy class="size-4" /> Copy
+		</Button>
+	</div>
+	<p class="mt-3 text-sm text-muted-foreground">
+		In Claude or ChatGPT, add a custom connector with this address and sign in when it asks. In
+		Claude Code, run the command below, then <code class="font-mono">/mcp</code> to sign in.
+	</p>
+	<div class="relative mt-3">
+		<pre
+			class="overflow-x-auto rounded-md border bg-muted/50 py-3 pr-12 pl-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">{claudeCode}</pre>
+		<Button
+			variant="ghost"
+			size="icon"
+			class="absolute top-1.5 right-1.5"
+			aria-label="Copy the command"
+			onclick={() => copy(claudeCode, 'Command')}
+		>
+			<Copy class="size-4" />
+		</Button>
+	</div>
+
+	<h3 class="mt-8 mb-1 font-medium">Apps that take a token</h3>
+	<p class="mb-3 text-sm text-muted-foreground">
+		For apps that can’t sign in, make a token and send it as
+		<code class="font-mono">Authorization: Bearer …</code>. It acts as you until you disconnect it.
+	</p>
+	<form
+		method="POST"
+		action="?/createToken"
+		class="flex gap-2"
+		use:enhance={() =>
+			async ({ result, update }) => {
+				const token = result.type === 'success' ? result.data?.token : undefined;
+				if (typeof token === 'string') freshToken = token;
+				await update();
+			}}
+	>
+		<Label for="token-name" class="sr-only">Which app</Label>
+		<Input
+			id="token-name"
+			name="name"
+			placeholder="Which app, e.g. Cursor"
+			maxlength={100}
+			class="min-w-0 flex-1"
+		/>
+		<Button type="submit" variant="outline">Make a token</Button>
+	</form>
+	{#if form?.tokenMessage}<p class="mt-2 text-sm text-destructive">{form.tokenMessage}</p>{/if}
+	{#if freshToken}
+		<div class="mt-3 grid gap-2 rounded-md border border-primary/50 bg-primary/5 p-3">
+			<p class="label">Your new token</p>
+			<code class="font-mono text-sm break-all">{freshToken}</code>
+			<div class="flex flex-wrap items-center gap-3">
+				<Button size="sm" variant="outline" onclick={() => copy(freshToken!, 'Token')}>
+					<Copy class="size-4" /> Copy token
+				</Button>
+				<p class="text-xs text-muted-foreground">
+					It won’t be shown again. The Claude Code command above now includes it.
+				</p>
+			</div>
+		</div>
+	{/if}
+
+	<h3 class="mt-8 mb-2 font-medium">Connected apps</h3>
+	{#if data.mcp.tokens.length}
+		<ul class="divide-y border-y">
+			{#each data.mcp.tokens as token (token.id)}
+				<li class="flex items-center gap-3 py-2.5">
+					<div class="min-w-0 flex-1">
+						<p class="truncate text-sm">{token.name}</p>
+						<p class="text-xs text-muted-foreground">
+							Made {shortDate(token.createdAt)} · {token.lastUsedAt
+								? `last used ${shortDate(token.lastUsedAt)}`
+								: 'not used yet'}
+						</p>
+					</div>
+					<form
+						method="POST"
+						action="?/revokeToken"
+						use:enhance={({ cancel }) => {
+							if (!confirm(`Disconnect “${token.name}”? It loses access straight away.`)) cancel();
+							return async ({ result, update }) => {
+								if (result.type === 'success') toast.success('Disconnected.');
+								await update();
+							};
+						}}
+					>
+						<input type="hidden" name="id" value={token.id} />
+						<Button type="submit" size="sm" variant="ghost" class="text-destructive">
+							Disconnect
+						</Button>
+					</form>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="text-sm text-muted-foreground">None yet.</p>
+	{/if}
+
+	<details class="mt-6 text-sm">
+		<summary class="cursor-pointer text-muted-foreground hover:text-foreground">
+			What connected apps can do
+		</summary>
+		<dl class="mt-3 grid gap-3">
+			{#each data.mcp.tools as tool (tool.name)}
+				<div>
+					<dt class="font-medium">
+						{tool.title}
+						{#if tool.writes}<span class="ml-1 text-xs font-normal text-muted-foreground">
+								· changes things
+							</span>{/if}
+					</dt>
+					<dd class="text-muted-foreground">{tool.description}</dd>
+				</div>
+			{/each}
+		</dl>
+	</details>
 </section>
 
 <section class="mb-12 max-w-xl">

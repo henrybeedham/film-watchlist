@@ -4,6 +4,12 @@
 		"strict": true,
 		"types": ["$app/types", "node"]
 	},
-	"include": ["src", "vite.config.ts", "prettier.config.js", "eslint.config.js"],
+	"include": [
+		"src",
+		"src/routes/.well-known/**/*",
+		"vite.config.ts",
+		"prettier.config.js",
+		"eslint.config.js"
+	],
 	"exclude": ["src/service-worker"]
 }

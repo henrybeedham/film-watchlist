@@ -27,15 +27,55 @@ const SECURITY_HEADERS: Record<string, string> = {
 	...(HTTPS ? { 'strict-transport-security': 'max-age=63072000; includeSubDomains' } : {})
 };
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * The MCP server and its OAuth endpoints and discovery documents. MCP apps call them from other
+ * sites, or from servers that send no Origin header. They take a bearer token or nothing, never a
+ * cookie, so no session is looked up for them and other sites may call them.
+ */
+function isCookieless(path: string) {
+	return (
+		path === '/mcp' ||
+		path === '/oauth/register' ||
+		path === '/oauth/token' ||
+		path.startsWith('/.well-known/')
+	);
+}
+
+/** What a plain HTML form can send, which is what a cross-site form attack would use. */
+function isForm(request: Request) {
+	const type = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+	return (
+		!type ||
+		type === 'application/x-www-form-urlencoded' ||
+		type === 'multipart/form-data' ||
+		type === 'text/plain'
+	);
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
+	const path = event.url.pathname;
+	const cookieless = isCookieless(path);
+
+	// No state-changing request may come from another site. This replaces SvelteKit's own check
+	// (off in vite.config.ts), which also refuses forms sent without an Origin header, as MCP apps
+	// calling the OAuth token endpoint do. Requests to the cookieless paths are let through.
+	if (!SAFE_METHODS.has(event.request.method) && !cookieless) {
+		const origin = event.request.headers.get('origin');
+		if (origin ? origin !== event.url.origin : isForm(event.request)) {
+			return new Response('Cross-site request blocked', { status: 403 });
+		}
+	}
+
 	// Every sign-in, sign-up and account change goes through the app's own form actions, which
 	// call auth.api on the server with their own checks and rate limits. better-auth's HTTP
 	// endpoints aren't used by the browser, so they aren't exposed at all.
-	if (event.url.pathname === '/api/auth' || event.url.pathname.startsWith('/api/auth/')) {
+	if (path === '/api/auth' || path.startsWith('/api/auth/')) {
 		return new Response('Not found', { status: 404 });
 	}
 
-	if (!event.url.pathname.startsWith('/healthz')) {
+	if (!path.startsWith('/healthz') && !cookieless) {
 		const session = await auth.api.getSession({ headers: event.request.headers });
 		event.locals.user = session?.user ?? null;
 		event.locals.session = session?.session ?? null;

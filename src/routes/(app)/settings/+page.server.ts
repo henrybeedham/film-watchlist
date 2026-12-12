@@ -10,14 +10,26 @@ import { auth } from '#lib/server/auth.js';
 import { isMode, isTheme } from '#lib/themes.js';
 import { text } from '#lib/server/form.js';
 import { hit } from '#lib/server/rate-limit.js';
+import { createApiToken, listApiTokens, revokeApiToken } from '#lib/server/api-tokens.js';
+import { TOOLS } from '#lib/server/mcp-tools.js';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
-	const { prefs } = appContext(locals, url);
+	const { user, prefs } = appContext(locals, url);
 	return {
 		catalogue: await regionProviderCatalogue(),
 		mode: prefs.mode,
 		themeChoice: prefs.themeChoice,
-		siteTheme: siteTheme()
+		siteTheme: siteTheme(),
+		mcp: {
+			endpoint: `${url.origin}/mcp`,
+			tokens: listApiTokens(user.id),
+			tools: TOOLS.map((t) => ({
+				name: t.name,
+				title: t.title,
+				description: t.description,
+				writes: !t.annotations.readOnlyHint
+			}))
+		}
 	};
 };
 
@@ -90,6 +102,23 @@ export const actions: Actions = {
 			throw e;
 		}
 		return { passwordSaved: true };
+	},
+
+	// A token for an MCP app that takes one by hand; apps that sign in get theirs through OAuth.
+	createToken: async ({ request, locals }) => {
+		const { user } = appContext(locals);
+		const f = await request.formData();
+		if (!hit(`api-token:${user.id}`, 20, 60 * 60)) {
+			return fail(429, { tokenMessage: 'That’s a lot of tokens. Wait a while.' });
+		}
+		return { token: createApiToken(user.id, text(f, 'name').trim().slice(0, 100) || 'MCP') };
+	},
+
+	revokeToken: async ({ request, locals }) => {
+		const { user } = appContext(locals);
+		const f = await request.formData();
+		revokeApiToken(user.id, Number(text(f, 'id')));
+		return { revoked: true };
 	},
 
 	// An invite to the site only: they get an account and a list of their own, not yours.

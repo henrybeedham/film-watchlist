@@ -26,6 +26,9 @@ A shared list of the films and series people keep telling you to watch.
 - **Four themes**, each with light and dark: Repertory programme, Late-night screening, Poster
   wall and Collector’s catalogue. See `DESIGN.md`.
 - **Add to Home Screen** on iPhone for an app-like shortcut.
+- **An MCP server** at `/mcp`, so AI assistants (Claude, ChatGPT, Cursor and others) can look
+  through your lists, add titles, tick them off and pick something for tonight, as you. Nothing
+  they do can delete anything. See **Connecting an AI assistant**.
 
 SvelteKit 3 (Svelte 5 runes), shadcn-svelte and Tailwind 4, better-auth, SQLite via `node:sqlite`.
 Bun installs packages; Node (22.17 or later) runs everything.
@@ -68,6 +71,29 @@ database backups (`/data/backups`, taken before each migration and once per depl
 kept). Include that volume in Coolify's or the server's backups for an off-site copy.
 
 `/healthz` answers `200 ok` when the database responds; the Docker health check uses it.
+
+## Connecting an AI assistant
+
+Settings → Connect an AI assistant has the server address (`https://your.domain/mcp`). In Claude or
+ChatGPT, add it as a custom connector and sign in when asked; in Claude Code, run
+`claude mcp add --transport http --scope user watchlist https://your.domain/mcp`, then `/mcp` to
+sign in. Apps that can't sign in take a token made on the same page, sent as
+`Authorization: Bearer wl_…`.
+
+Each connection acts as the person who made it, on their lists only, and is listed in their
+Settings until they disconnect it. The tools (`src/lib/server/mcp-tools.ts`) read lists, titles and
+the diary, search TMDB, add and edit titles, mark them watched, pick for tonight and make or rename
+lists. None deletes anything, and invites and share links stay in the app.
+
+How it works: `mcp.ts` speaks Streamable HTTP without sessions (one JSON-RPC message per POST,
+answered with JSON). Signing in is OAuth 2.1 (`oauth.ts`): discovery at
+`/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`, stateless
+dynamic registration at `/oauth/register` (the client id is signed, nothing is stored), the consent
+page at `/oauth/authorize` (PKCE S256 required) and `/oauth/token`, which turns the code into an
+ordinary API token. Only token hashes are stored. Those paths never read cookies, so
+`hooks.server.ts` lets other sites call them and does SvelteKit's cross-site form check itself for
+everything else (it's off in `vite.config.ts` because it refuses token requests without an Origin
+header).
 
 ## Notes
 

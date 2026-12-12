@@ -210,6 +210,18 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
 	// 8: streaming info now carries a direct link to each service; refresh it on the next sweep
 	`
 	UPDATE titles SET providers_at = NULL;
+	`,
+	// 9: tokens for apps that use the MCP server (mcp.ts) on someone's behalf; only hashes are kept
+	`
+	CREATE TABLE api_tokens (
+		id INTEGER PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES "user" (id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		token_hash TEXT NOT NULL UNIQUE,
+		created_at TEXT NOT NULL,
+		last_used_at TEXT
+	);
+	CREATE INDEX api_tokens_user ON api_tokens (user_id);
 	`
 	// add new migrations here
 ];
