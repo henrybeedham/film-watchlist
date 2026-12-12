@@ -39,6 +39,8 @@ services:
       WATCH_REGION: ${WATCH_REGION:-GB}
       # Magnet link search via torlnk. Set to off to hide it.
       MAGNET_SEARCH: ${MAGNET_SEARCH:-}
+      # Link for the “Add to vault” button on each result, ending in ?magnet=. Empty hides it.
+      MAGNET_ADD_URL: ${MAGNET_ADD_URL:-}
     volumes:
       - app-data:/data
 
