@@ -14,6 +14,8 @@ A shared list of the films and series people keep telling you to watch.
   or a series. Any match can be changed.
 - **Where to watch in the UK**: streaming, free, rent and buy. Tick the services you have and
   they're shown first, with a filter for them.
+- **Ratings** from IMDb, Rotten Tomatoes and TMDB on each title's page, where they exist. They
+  need no extra key: the first two come from JustWatch.
 - **Find a magnet**: one click on a title's page searches public torrent indexes through
   [torlnk](https://torlink.bairon.dev) and lists the best-seeded magnet links; /magnets searches
   for anything, on a list or not. Admins have it, and choose who else does from the Admin page.
@@ -102,4 +104,4 @@ header).
 - Streaming availability is refreshed every three days for titles still to watch, and whenever a
   title's page is opened with older data.
 - Film data from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.
-  Streaming data from JustWatch, via TMDB.
+  Streaming data from JustWatch, via TMDB; IMDb and Rotten Tomatoes scores from JustWatch.

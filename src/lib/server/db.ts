@@ -222,6 +222,11 @@ const MIGRATIONS: (string | ((db: DatabaseSync) => void))[] = [
 		last_used_at TEXT
 	);
 	CREATE INDEX api_tokens_user ON api_tokens (user_id);
+	`,
+	// 10: scores from IMDb, Rotten Tomatoes and TMDB (JSON); fetched on the next sweep
+	`
+	ALTER TABLE titles ADD COLUMN ratings TEXT;
+	UPDATE titles SET providers_at = NULL;
 	`
 	// add new migrations here
 ];

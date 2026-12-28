@@ -2,7 +2,14 @@
 import { REGION, TMDB_ENABLED, TMDB_KEY } from './config';
 import { get, getSetting, now, run, setSetting } from './db';
 import { titleKey } from '#lib/notes-parser.js';
-import type { MediaType, Provider, Providers, Title, TmdbSearchResult } from '#lib/types.js';
+import type {
+	MediaType,
+	Provider,
+	Providers,
+	Ratings,
+	Title,
+	TmdbSearchResult
+} from '#lib/types.js';
 
 const API = 'https://api.themoviedb.org/3';
 const DETAILS_MAX_AGE = 1000 * 60 * 60 * 24 * 14; // two weeks
@@ -229,17 +236,21 @@ function regionProviders(raw?: { results?: Record<string, RawRegionProviders> })
 	};
 }
 
-// ---- Direct links to each service (JustWatch) --------------------------------
+// ---- Direct links to each service, and scores (JustWatch) ---------------------
 // TMDB's availability data comes from JustWatch but only links to TMDB's own watch page.
 // JustWatch's public GraphQL API has each service's page for the title. Its package IDs are
 // TMDB's provider IDs. Best effort: a service with no direct link goes to TMDB's watch page.
+// The same answer carries the title's IMDb and Rotten Tomatoes scores.
 
 const JUSTWATCH = 'https://apis.justwatch.com/graphql';
 const JW_QUERY = `query Search($country: Country!, $language: Language!, $filter: TitleFilter) {
 	popularTitles(country: $country, first: 10, filter: $filter) {
 		edges { node {
 			objectType
-			content(country: $country, language: $language) { externalIds { tmdbId } }
+			content(country: $country, language: $language) {
+				externalIds { tmdbId imdbId }
+				scoring { imdbScore imdbVotes tomatoMeter certifiedFresh }
+			}
 			offers(country: $country, platform: WEB) {
 				standardWebURL
 				package { packageId clearName }
@@ -250,15 +261,27 @@ const JW_QUERY = `query Search($country: Country!, $language: Language!, $filter
 
 interface JwNode {
 	objectType: string;
-	content?: { externalIds?: { tmdbId?: string | null } | null } | null;
+	content?: {
+		externalIds?: { tmdbId?: string | null; imdbId?: string | null } | null;
+		scoring?: {
+			imdbScore?: number | null;
+			imdbVotes?: number | null;
+			tomatoMeter?: number | null;
+			certifiedFresh?: boolean | null;
+		} | null;
+	} | null;
 	offers?: { standardWebURL?: string | null; package?: { packageId: number; clearName: string } }[];
 }
 
 const nameKey = (name: string) => baseName(name).toLowerCase();
 
-async function serviceLinks(type: MediaType, id: number, titles: string[]) {
-	const byId = new Map<number, string>();
-	const byName = new Map<string, string>();
+/** The title on JustWatch, or null when its search doesn't turn it up. */
+async function findOnJustWatch(
+	type: MediaType,
+	id: number,
+	imdbId: string | null,
+	titles: string[]
+): Promise<JwNode | null> {
 	for (const title of new Set(titles.filter(Boolean))) {
 		const res = await fetch(JUSTWATCH, {
 			method: 'POST',
@@ -273,43 +296,48 @@ async function serviceLinks(type: MediaType, id: number, titles: string[]) {
 		const body = (await res.json()) as {
 			data?: { popularTitles?: { edges?: { node: JwNode }[] } };
 		};
-		const node = body.data?.popularTitles?.edges
-			?.map((e) => e.node)
-			.find(
-				(n) =>
-					n.objectType === (type === 'movie' ? 'MOVIE' : 'SHOW') &&
-					n.content?.externalIds?.tmdbId === String(id)
-			);
-		if (!node) continue;
-		for (const o of node.offers ?? []) {
-			const url = safeLink(o.standardWebURL);
-			if (!url || !o.package) continue;
-			if (!byId.has(o.package.packageId)) byId.set(o.package.packageId, url);
-			if (!byName.has(nameKey(o.package.clearName))) byName.set(nameKey(o.package.clearName), url);
-		}
-		break;
+		if (!body.data) throw new Error('JustWatch returned no data');
+		const nodes = (body.data.popularTitles?.edges ?? [])
+			.map((e) => e.node)
+			.filter((n) => n.objectType === (type === 'movie' ? 'MOVIE' : 'SHOW'));
+		// JustWatch's TMDB ids are occasionally wrong, so fall back to the IMDb id.
+		const node =
+			nodes.find((n) => n.content?.externalIds?.tmdbId === String(id)) ??
+			nodes.find((n) => imdbId && n.content?.externalIds?.imdbId === imdbId);
+		if (node) return node;
+	}
+	return null;
+}
+
+function serviceLinks(node: JwNode) {
+	const byId = new Map<number, string>();
+	const byName = new Map<string, string>();
+	for (const o of node.offers ?? []) {
+		const url = safeLink(o.standardWebURL);
+		if (!url || !o.package) continue;
+		if (!byId.has(o.package.packageId)) byId.set(o.package.packageId, url);
+		if (!byName.has(nameKey(o.package.clearName))) byName.set(nameKey(o.package.clearName), url);
 	}
 	return (p: Provider) => byId.get(p.id) ?? byName.get(nameKey(p.name)) ?? null;
 }
 
-async function addServiceLinks(
-	providers: Providers,
-	type: MediaType,
-	id: number,
-	titles: string[]
-) {
-	const all = [...providers.stream, ...providers.free, ...providers.rent, ...providers.buy];
-	if (!all.length) return;
-	try {
-		const linkFor = await serviceLinks(type, id, titles);
-		for (const p of all) p.url = linkFor(p);
-	} catch (e) {
-		console.warn(`[justwatch] No service links for ${type}/${id}:`, (e as Error).message);
-	}
+function jwScores(node: JwNode): Pick<Ratings, 'imdb' | 'tomatoes'> {
+	const s = node.content?.scoring;
+	return {
+		imdb: s?.imdbScore ? { score: s.imdbScore, votes: s.imdbVotes ?? null } : null,
+		// 0% is a real Tomatometer score.
+		tomatoes:
+			typeof s?.tomatoMeter === 'number'
+				? { score: s.tomatoMeter, certified: s.certifiedFresh === true }
+				: null
+	};
 }
 
 interface RawDetails {
 	id: number;
+	vote_average?: number;
+	vote_count?: number;
+	external_ids?: { imdb_id?: string | null };
 	title?: string;
 	name?: string;
 	original_title?: string;
@@ -344,13 +372,35 @@ function localReleaseDate(d: RawDetails): string | null {
 export async function fetchDetails(type: MediaType, id: number) {
 	const d = await tmdb<RawDetails>(`/${type}/${id}`, {
 		language: 'en-GB',
-		append_to_response: type === 'movie' ? 'watch/providers,release_dates' : 'watch/providers'
+		append_to_response:
+			type === 'movie'
+				? 'watch/providers,external_ids,release_dates'
+				: 'watch/providers,external_ids'
 	});
 	const providers = regionProviders(d['watch/providers']);
-	await addServiceLinks(providers, type, id, [
-		(type === 'movie' ? d.title : d.name) ?? '',
-		(type === 'movie' ? d.original_title : d.original_name) ?? ''
-	]);
+	const rawImdbId = d.external_ids?.imdb_id ?? '';
+	const imdbId = /^tt\d+$/.test(rawImdbId) ? rawImdbId : null;
+	let node: JwNode | null = null;
+	try {
+		node = await findOnJustWatch(type, id, imdbId, [
+			(type === 'movie' ? d.title : d.name) ?? '',
+			(type === 'movie' ? d.original_title : d.original_name) ?? ''
+		]);
+	} catch (e) {
+		console.warn(`[justwatch] Nothing for ${type}/${id}:`, (e as Error).message);
+	}
+	if (node) {
+		const linkFor = serviceLinks(node);
+		for (const p of [...providers.stream, ...providers.free, ...providers.rent, ...providers.buy])
+			p.url = linkFor(p);
+	}
+	// Without an answer from JustWatch, the scores already saved are better than none.
+	const saved = node ? null : cachedTitle(type, id)?.ratings;
+	const ratings: Ratings = {
+		imdbId,
+		...(node ? jwScores(node) : { imdb: saved?.imdb ?? null, tomatoes: saved?.tomatoes ?? null }),
+		tmdb: d.vote_average && d.vote_count ? { score: d.vote_average, votes: d.vote_count } : null
+	};
 	const runtime =
 		type === 'movie'
 			? d.runtime || null
@@ -358,14 +408,15 @@ export async function fetchDetails(type: MediaType, id: number) {
 	const t = now();
 	run(
 		`INSERT INTO titles (media_type, tmdb_id, title, original_title, release_date, status, runtime, seasons,
-			genres, overview, poster_path, backdrop_path, providers, providers_link, details_at, providers_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			genres, overview, poster_path, backdrop_path, providers, providers_link, ratings, details_at, providers_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (media_type, tmdb_id) DO UPDATE SET
 			title = excluded.title, original_title = excluded.original_title,
 			release_date = excluded.release_date, status = excluded.status, runtime = excluded.runtime,
 			seasons = excluded.seasons, genres = excluded.genres, overview = excluded.overview,
 			poster_path = excluded.poster_path, backdrop_path = excluded.backdrop_path,
 			providers = excluded.providers, providers_link = excluded.providers_link,
+			ratings = excluded.ratings,
 			details_at = excluded.details_at, providers_at = excluded.providers_at`,
 		[
 			type,
@@ -382,6 +433,7 @@ export async function fetchDetails(type: MediaType, id: number) {
 			d.backdrop_path ?? null,
 			JSON.stringify(providers),
 			providers.link,
+			JSON.stringify(ratings),
 			t,
 			t
 		]
@@ -402,6 +454,7 @@ interface TitleRow {
 	poster_path: string | null;
 	backdrop_path: string | null;
 	providers: string | null;
+	ratings: string | null;
 	details_at: string | null;
 	providers_at: string | null;
 }
@@ -431,7 +484,8 @@ export function titleFromRow(r: TitleRow): Title {
 		overview: r.overview,
 		posterPath: r.poster_path,
 		backdropPath: r.backdrop_path,
-		providers: r.providers ? cleanProviders(JSON.parse(r.providers) as Providers) : null
+		providers: r.providers ? cleanProviders(JSON.parse(r.providers) as Providers) : null,
+		ratings: r.ratings ? (JSON.parse(r.ratings) as Ratings) : null
 	};
 }
 

@@ -19,6 +19,17 @@ export interface Providers {
 	buy: Provider[];
 }
 
+/** Public scores. Any of them can be missing, e.g. before release. */
+export interface Ratings {
+	imdbId: string | null;
+	/** Out of 10. */
+	imdb: { score: number; votes: number | null } | null;
+	/** The Tomatometer: the percentage of critics' reviews that are positive. */
+	tomatoes: { score: number; certified: boolean } | null;
+	/** Out of 10. */
+	tmdb: { score: number; votes: number } | null;
+}
+
 export interface Title {
 	mediaType: MediaType;
 	tmdbId: number;
@@ -33,6 +44,7 @@ export interface Title {
 	posterPath: string | null;
 	backdropPath: string | null;
 	providers: Providers | null;
+	ratings: Ratings | null;
 }
 
 export interface DiaryEntry {

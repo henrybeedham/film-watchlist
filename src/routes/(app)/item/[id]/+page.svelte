@@ -11,6 +11,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import Poster from '#lib/components/Poster.svelte';
+	import Ratings from '#lib/components/Ratings.svelte';
 	import WatchedDialog from '#lib/components/WatchedDialog.svelte';
 	import MatchDialog from '#lib/components/MatchDialog.svelte';
 	import MagnetResults from '#lib/components/MagnetResults.svelte';
@@ -112,6 +113,9 @@
 
 		{#if d?.genres.length}
 			<p class="mt-4 text-sm text-muted-foreground">{d.genres.join(', ')}</p>
+		{/if}
+		{#if d}
+			<div class="mt-5 empty:hidden"><Ratings title={d} /></div>
 		{/if}
 		{#if d?.overview}
 			<p class="mt-4 max-w-2xl text-[1.0625rem] leading-relaxed">{d.overview}</p>

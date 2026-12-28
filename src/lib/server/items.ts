@@ -38,6 +38,7 @@ interface ItemRow {
 	t_poster_path: string | null;
 	t_backdrop_path: string | null;
 	t_providers: string | null;
+	t_ratings: string | null;
 	t_details_at: string | null;
 	t_providers_at: string | null;
 }
@@ -47,7 +48,7 @@ const SELECT = `
 		t.title AS t_title, t.original_title AS t_original_title, t.release_date AS t_release_date,
 		t.status AS t_status, t.runtime AS t_runtime, t.seasons AS t_seasons, t.genres AS t_genres,
 		t.overview AS t_overview, t.poster_path AS t_poster_path, t.backdrop_path AS t_backdrop_path,
-		t.providers AS t_providers, t.details_at AS t_details_at, t.providers_at AS t_providers_at
+		t.providers AS t_providers, t.ratings AS t_ratings, t.details_at AS t_details_at, t.providers_at AS t_providers_at
 	FROM items i
 	LEFT JOIN titles t ON t.media_type = i.media_type AND t.tmdb_id = i.tmdb_id
 	LEFT JOIN "user" u ON u.id = i.added_by`;
@@ -69,6 +70,7 @@ function toItem(r: ItemRow, diary: DiaryEntry[]): Item {
 					poster_path: r.t_poster_path,
 					backdrop_path: r.t_backdrop_path,
 					providers: r.t_providers,
+					ratings: r.t_ratings,
 					details_at: r.t_details_at,
 					providers_at: r.t_providers_at
 				})

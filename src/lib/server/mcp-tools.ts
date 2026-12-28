@@ -245,6 +245,13 @@ function details(item: Item, context: ToolContext, services: string[]) {
 		list: { id: item.listId, name: getList(item.listId)?.name ?? '' },
 		originalTitle: d?.originalTitle && d.originalTitle !== d.title ? d.originalTitle : null,
 		overview: d?.overview ?? null,
+		ratings: d?.ratings
+			? {
+					imdbOutOf10: d.ratings.imdb?.score ?? null,
+					rottenTomatoesPercent: d.ratings.tomatoes?.score ?? null,
+					tmdbOutOf10: d.ratings.tmdb?.score ?? null
+				}
+			: null,
 		tmdb: item.tmdbId && item.mediaType ? { kind: toKind(item.mediaType), id: item.tmdbId } : null,
 		tmdbStatus: d?.status ?? null,
 		matchStatus: item.matchStatus,

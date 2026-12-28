@@ -47,6 +47,13 @@ export function runtime(minutes: number | null | undefined): string {
 	return m ? `${h} h ${m} min` : `${h} h`;
 }
 
+/** "864", "420K", "2.3M" */
+export function voteCount(n: number): string {
+	return n
+		.toLocaleString('en-GB', { notation: 'compact', maximumSignificantDigits: n < 1000 ? 3 : 2 })
+		.toUpperCase();
+}
+
 /** Ratings are stored as 1–10 (half stars). "3½" */
 export function stars(rating: number | null | undefined): string {
 	if (!rating) return '';

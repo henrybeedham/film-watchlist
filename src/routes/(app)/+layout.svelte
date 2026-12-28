@@ -212,7 +212,7 @@
 			{#if data.tmdbEnabled}
 				<span>
 					Film data from TMDB. This product uses the TMDB API but is not endorsed or certified by
-					TMDB. Streaming data from JustWatch.
+					TMDB. Streaming data and ratings from JustWatch.
 				</span>
 			{/if}
 			<span class="ml-auto">

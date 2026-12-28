@@ -11,7 +11,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const { listIds, lists } = appContext(locals, url);
 	let item = requireItem(Number(params.id), listIds);
 	if (TMDB_ENABLED && item.mediaType && item.tmdbId && item.matchStatus !== 'pending') {
-		if (!item.details) {
+		// No ratings means the title was saved before the app kept them.
+		if (!item.details?.ratings) {
 			await ensureDetails(item.mediaType, item.tmdbId);
 			item = getItem(item.id)!;
 		} else if (isStale(item.mediaType, item.tmdbId)) {
